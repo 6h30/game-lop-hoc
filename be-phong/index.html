@@ -1,0 +1,768 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Bệ Phóng</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: phòng điều khiển ba cột. Trái = hợp đồng, giữa = bãi phóng + kế hoạch phóng, phải = đội tàu / mở rộng / nhật ký.
+   Một giao diện tối có chủ đích (màn hình trung tâm điều khiển), nên không có bản sáng. */
+:root {
+  color-scheme: dark;
+  --bg: #0a1017;
+  --panel: #111a23;
+  --panel-2: #172330;
+  --line: #243445;
+  --ink: #dce5ef;
+  --mute: #8394a7;
+  --accent: #4fd1c5;
+  --accent-ink: #052320;
+  --ignite: #ff7a45;
+  --warn: #f2b04c;
+  --bad: #ef6b5b;
+  --good: #6fd08c;
+  --font-display: 'Chakra Petch', 'Segoe UI', system-ui, sans-serif;
+  --font-body: 'Barlow', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 15px/1.45 var(--font-body);
+  padding-block: 14px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 1480px; margin: 0 auto; display: grid; gap: 12px; }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+h1, h2, h3, p { margin: 0; }
+button, select, input { font: inherit; color: inherit; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Header */
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 10px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+.brand { display: flex; align-items: center; gap: 12px; min-width: 0; margin-right: auto; }
+.mark { width: 30px; height: 30px; flex: none; background: var(--accent); clip-path: polygon(50% 0, 78% 38%, 78% 74%, 100% 100%, 62% 88%, 50% 100%, 38% 88%, 0 100%, 22% 74%, 22% 38%); }
+.brand h1 { font: 700 22px/1 var(--font-display); letter-spacing: .08em; text-transform: uppercase; }
+.brand p { color: var(--mute); font-size: 13px; margin-top: 3px; }
+.brand p b { color: var(--ink); font-weight: 600; }
+.stats { display: flex; flex-wrap: wrap; gap: 6px 22px; }
+.stat { min-width: 0; }
+.stat .k { font: 500 10px/1 var(--font-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--mute); }
+.stat .v { font: 500 18px/1.3 var(--font-mono); font-variant-numeric: tabular-nums; }
+.stat .s { font: 400 11px/1.2 var(--font-mono); color: var(--mute); }
+.neg { color: var(--bad); }
+.pos { color: var(--good); }
+
+/* Buttons */
+.btn { padding: 7px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel-2); font-weight: 600; font-size: 13px; cursor: pointer; line-height: 1.2; text-align: center; }
+.btn:hover:not(:disabled) { border-color: var(--mute); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.ignite { background: var(--ignite); border-color: var(--ignite); color: #1d0b03; font: 700 16px/1 var(--font-display); letter-spacing: .1em; text-transform: uppercase; padding: 13px 30px; }
+.btn.small { padding: 5px 9px; font-size: 12px; }
+.btn.ghost { background: transparent; }
+.btn:disabled { opacity: .38; cursor: not-allowed; }
+body.launching .btn, body.launching select, body.launching input { pointer-events: none; opacity: .5; }
+
+/* Layout */
+.app { display: grid; grid-template-columns: 300px minmax(0, 1fr) 350px; gap: 12px; align-items: start; }
+.col { display: grid; gap: 12px; min-width: 0; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px; min-width: 0; }
+.label { font: 500 11px/1 var(--font-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--mute); }
+.panel > .label, .head { margin-bottom: 10px; }
+.head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.head .label { margin: 0; }
+@media (max-width: 1120px) {
+  .app { grid-template-columns: minmax(0, 1fr) 340px; }
+  .col-left { grid-column: 1 / -1; order: 3; }
+}
+@media (max-width: 780px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .col-center { order: 1; } .col-left { order: 2; } .col-right { order: 3; }
+}
+
+/* Scene */
+.sitebar { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.sitebar .grp { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.sitebar .grp b { font-weight: 600; }
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: var(--mute); flex: none; }
+.dot.clear { background: var(--good); } .dot.wind { background: var(--warn); } .dot.storm { background: var(--bad); }
+.fc { font: 400 12px var(--font-mono); color: var(--mute); display: inline-flex; gap: 5px; align-items: center; }
+.sceneBox { padding: 0; overflow: hidden; }
+.scene { position: relative; background: #05080d; }
+.scene canvas { display: block; width: 100%; height: auto; aspect-ratio: 9 / 5; max-width: 100%; }
+.result { position: absolute; inset: 0; display: grid; place-items: center; padding: 14px; background: rgba(5, 8, 13, .68); }
+.res-card { width: min(420px, 100%); max-height: 100%; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--good); border-radius: 6px; padding: 16px; display: grid; gap: 10px; }
+.res-card.bad { border-top-color: var(--bad); }
+.res-card h2 { font: 700 21px/1.2 var(--font-display); text-wrap: balance; }
+.res-card ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 14px; }
+.res-card li { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px dashed var(--line); padding-bottom: 4px; }
+.res-card li span:last-child { font-family: var(--font-mono); text-align: right; }
+
+/* Planner */
+.sel-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.field { display: grid; gap: 4px; min-width: 0; }
+.field span { font: 500 10px/1 var(--font-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--mute); }
+select { width: 100%; min-width: 0; background: var(--panel-2); border: 1px solid var(--line); border-radius: 4px; padding: 8px; font-size: 14px; }
+.plan-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin-top: 12px; }
+@media (max-width: 620px) { .plan-body { grid-template-columns: minmax(0, 1fr); } }
+.checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; font-size: 14px; }
+.checks li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 6px; }
+.checks .i { font: 600 13px var(--font-mono); text-align: center; }
+.checks .ok .i { color: var(--good); } .checks .no .i { color: var(--bad); } .checks .warn .i { color: var(--warn); }
+.checks .no { color: var(--ink); }
+.odds { display: grid; gap: 8px; align-content: start; }
+.odds .big { font: 700 40px/1 var(--font-display); font-variant-numeric: tabular-nums; }
+.odds .big small { font: 500 12px var(--font-mono); color: var(--mute); letter-spacing: .08em; margin-left: 6px; }
+.meter { height: 8px; background: var(--panel-2); border-radius: 2px; overflow: hidden; border: 1px solid var(--line); }
+.meter i { display: block; height: 100%; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip { font: 400 11px var(--font-mono); padding: 2px 6px; border: 1px solid var(--line); border-radius: 3px; color: var(--mute); }
+.chip.up { color: var(--warn); border-color: #5b4723; }
+.chip.dn { color: var(--good); border-color: #274c35; }
+.ins { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: var(--mute); margin-top: 12px; }
+.ins input { margin-top: 3px; accent-color: var(--accent); }
+.go-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.go-row .cost { font-size: 13px; color: var(--mute); display: grid; gap: 2px; }
+.empty { color: var(--mute); font-size: 14px; padding: 4px 0; }
+
+/* Contracts */
+.clist { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
+.contract { border: 1px solid var(--line); background: var(--panel-2); border-radius: 5px; padding: 10px; display: grid; gap: 6px; align-content: start; min-width: 0; }
+.contract.acc { border-color: var(--accent); }
+.contract h3 { font: 600 15px/1.25 var(--font-display); text-wrap: balance; }
+.contract .client { color: var(--mute); font-size: 13px; }
+.c-top { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.c-left { margin-left: auto; font-size: 12px; color: var(--mute); }
+.c-left.late { color: var(--bad); }
+.c-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; }
+.c-meta .rew { color: var(--good); font-weight: 500; }
+.c-meta .pen { color: var(--mute); }
+.pill { font: 500 10px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; padding: 3px 6px; border-radius: 3px; border: 1px solid var(--line); color: var(--ink); }
+.pill.LEO { color: #7fd0ff; border-color: #2c5b78; } .pill.GEO { color: var(--accent); border-color: #1f6a64; } .pill.MOON { color: #d6c3ff; border-color: #5a4a86; }
+.pill.hot { color: var(--ignite); border-color: #7a3a1f; } .pill.frag { color: var(--warn); border-color: #5b4723; }
+.pill.st-ok { color: var(--good); border-color: #274c35; } .pill.st-wait { color: var(--warn); border-color: #5b4723; }
+.sub { margin: 14px 0 8px; }
+.goals { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 14px; }
+.goals li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 6px; color: var(--mute); }
+.goals li.done { color: var(--ink); }
+.goals .i { font-family: var(--font-mono); color: var(--mute); text-align: center; }
+.goals .done .i { color: var(--good); }
+
+/* Right column */
+.tabs { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
+.tabs button { background: var(--panel); border: 0; border-right: 1px solid var(--line); padding: 9px 4px; font: 500 11px var(--font-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--mute); cursor: pointer; }
+.tabs button:last-child { border-right: 0; }
+.tabs button[aria-selected="true"] { background: var(--panel-2); color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
+.stack { display: grid; gap: 10px; }
+.card { border: 1px solid var(--line); background: var(--panel-2); border-radius: 5px; padding: 10px; display: grid; gap: 8px; min-width: 0; }
+.card h3 { font: 600 15px/1.2 var(--font-display); }
+.card .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; }
+.card .desc { color: var(--mute); font-size: 13px; }
+.btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.parts { display: grid; gap: 5px; }
+.part { display: grid; grid-template-columns: 88px minmax(0, 1fr) 36px; gap: 8px; align-items: center; font-size: 12px; color: var(--mute); }
+.part .n { font: 400 11px var(--font-mono); text-align: right; color: var(--ink); }
+.bar { height: 6px; background: var(--bg); border-radius: 2px; overflow: hidden; }
+.bar i { display: block; height: 100%; }
+.g { background: var(--good); } .w { background: var(--warn); } .b { background: var(--bad); }
+.lv { display: inline-flex; gap: 3px; }
+.lv i { width: 14px; height: 6px; background: var(--bg); border: 1px solid var(--line); display: block; }
+.lv i.on { background: var(--accent); border-color: var(--accent); }
+.log { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; max-height: 520px; overflow: auto; }
+.log li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+.log .d { font: 400 11px var(--font-mono); color: var(--mute); padding-top: 2px; }
+.log .good { color: var(--good); } .log .bad { color: var(--bad); } .log .warn { color: var(--warn); }
+
+.toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--panel-2); border: 1px solid var(--accent); padding: 9px 14px; border-radius: 5px; font-size: 14px; max-width: min(92vw, 520px); z-index: 20; }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
+</style>
+
+<div class="wrap" id="root">
+  <header class="top" id="top"></header>
+  <div class="app">
+    <div class="col col-left" id="left"></div>
+    <div class="col col-center">
+      <section class="panel sceneBox">
+        <div class="sitebar" id="sitebar"></div>
+        <div class="scene">
+          <canvas id="cv" width="1440" height="800" aria-label="Bãi phóng"></canvas>
+          <div class="result" id="result" hidden></div>
+        </div>
+      </section>
+      <section class="panel" id="planner"></section>
+    </div>
+    <div class="col col-right" id="right"></div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script>
+(() => {
+'use strict';
+
+/* ================= Dữ liệu tĩnh ================= */
+const SAVE_KEY = 'bephong.proto.v1';
+const PARTS = [['engine', 'Động cơ'], ['hull', 'Khoang hàng'], ['shield', 'Chắn nhiệt'], ['avionics', 'Điện tử']];
+const NAMES = ['Hải Âu', 'Chim Én', 'Sơn Ca', 'Đại Bàng', 'Thiên Nga', 'Phượng Hoàng', 'Cò Trắng', 'Diều Hâu'];
+const WX = { clear: { label: 'Quang đãng', risk: 0 }, wind: { label: 'Gió mạnh', risk: 0.04 }, storm: { label: 'Giông bão', risk: 0.22 } };
+const ROCKETS = {
+  sparrow: { name: 'Sparrow', payload: 2.5, reach: 0, padLvl: 1, fuel: 80,   price: 600,  base: 0.08, rep: 0,  tier: 1,   h: 46, w: 12, body: '#e6edf5', band: '#ff7a45' },
+  kestrel: { name: 'Kestrel', payload: 6,   reach: 1, padLvl: 2, fuel: 380,  price: 1800, base: 0.06, rep: 8,  tier: 2.5, h: 62, w: 16, body: '#e6edf5', band: '#4fd1c5' },
+  condor:  { name: 'Condor',  payload: 12,  reach: 2, padLvl: 3, fuel: 1100, price: 5200, base: 0.07, rep: 35, tier: 6,   h: 82, w: 22, body: '#e6edf5', band: '#f2b04c' }
+};
+const ORB = [
+  { key: 'LEO',  label: 'LEO',       full: 'Quỹ đạo thấp',      perT: 170, gap: 1, alt: 400,    vel: 7.7,  unlock: 0,  mass: [0.6, 2.2],
+    clients: ['Viện Hải Dương Nam Hải', 'Ảnh Vệ Tinh Lạc Việt', 'ĐH Bách Khoa (CubeSat)', 'Tiếp tế Tinh Vân'],
+    missions: ['Cụm CubeSat quan trắc', 'Vệ tinh ảnh độ phân giải cao', 'Thí nghiệm vi trọng lực', 'Tiếp tế trạm quỹ đạo'] },
+  { key: 'GEO',  label: 'GEO',       full: 'Quỹ đạo địa tĩnh',  perT: 260, gap: 2, alt: 35786,  vel: 10.2, unlock: 8,  mass: [1.5, 5],
+    clients: ['Viễn Thông Đông Dương', 'Truyền hình Sao Việt', 'Cục Khí tượng Quốc gia'],
+    missions: ['Vệ tinh viễn thông', 'Vệ tinh dự báo thời tiết', 'Vệ tinh truyền hình trực tiếp'] },
+  { key: 'MOON', label: 'Mặt Trăng', full: 'Quỹ đạo Mặt Trăng', perT: 420, gap: 4, alt: 384400, vel: 10.9, unlock: 35, mass: [4, 10],
+    clients: ['Liên minh Nguyệt Quang', 'Quỹ Thám hiểm Nguyệt Cung'],
+    missions: ['Thiết bị căn cứ Mặt Trăng', 'Xe tự hành khảo sát', 'Trạm trung chuyển quỹ đạo'] }
+];
+const FAC = {
+  shop: { name: 'Xưởng sửa chữa', cost: [350, 800, 1700], fx: ['−15% chi phí sửa', '−30% chi phí sửa, sửa nhanh xong trong ngày', '−45% chi phí sửa, đại tu chỉ 1 ngày'] },
+  wx:   { name: 'Trạm thời tiết', cost: [300, 700, 1500], fx: ['Dự báo đúng 75%', 'Dự báo đúng 88%', 'Dự báo đúng 97%'] },
+  fuel: { name: 'Kho nhiên liệu', cost: [400, 900, 1900], fx: ['−8% tiền nhiên liệu', '−16% tiền nhiên liệu', '−24% tiền nhiên liệu'] },
+  asm:  { name: 'Nhà lắp ráp',    cost: [500, 1100, 2300], fx: ['Tàu hồi phục sau chuyến nhanh hơn 1 ngày', 'Bệ phóng chuẩn bị lại nhanh hơn 1 ngày', 'Thêm −1 ngày cho cả hai (tối thiểu 1 ngày)'] }
+};
+const PAD_UP = [0, 1200, 3500];
+const PAD_NEW = [0, 1200, 2500];
+const MAX_ACTIVE = 3;
+const MAX_DEBT = 4000;
+
+/* ================= Tiện ích ================= */
+const $ = id => document.getElementById(id);
+const rnd = (a, b) => a + Math.random() * (b - a);
+const ri = (a, b) => Math.floor(rnd(a, b + 1));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+const rgb = c => 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')';
+const fmt = k => {
+  const s = k < 0 ? '−' : ''; const a = Math.abs(k);
+  return s + '$' + (a >= 1000 ? (a / 1000).toFixed(2).replace(/\.?0+$/, '') + 'M' : Math.round(a) + 'k');
+};
+const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ================= Trạng thái ================= */
+let S, L = null, RES = null;
+
+function newWxEntry() { return { real: (r => r < .62 ? 'clear' : r < .88 ? 'wind' : 'storm')(Math.random()), r1: Math.random(), r2: Math.random() }; }
+function newRocket(type) {
+  const idx = (S.nameIdx = (S.nameIdx || 0) + 1) - 1;
+  return { id: S.nextId++, type, name: NAMES[idx % NAMES.length] + (idx >= NAMES.length ? ' II' : ''), parts: { engine: 100, hull: 100, shield: 100, avionics: 100 }, busy: 0, flights: 0, repairs: 0, eng: 0 };
+}
+function newGame() {
+  S = { v: 1, day: 1, money: 900, debt: 1500, rep: 0, weather: 'clear', wxQ: [newWxEntry(), newWxEntry(), newWxEntry()],
+    pads: [{ id: 1, name: 'A', lvl: 1, busy: 0 }], rockets: [], contracts: [], fac: { shop: 0, wx: 0, fuel: 0, asm: 0 },
+    log: [], nextId: 10, nameIdx: 0, ok: 0, fail: 0, geo: 0, moon: 0, debris: false, priceWar: 0, ins: false, tab: 'fleet', sel: { c: 0, r: 0, p: 0 }, over: null };
+  const r = newRocket('sparrow'); r.parts = { engine: 72, hull: 68, shield: 75, avionics: 70 }; S.rockets.push(r);
+  for (let i = 0; i < 4; i++) S.contracts.push(genContract(0));
+  S.contracts[0].accepted = true;
+  logAdd('Cảng vũ trụ mở cửa. Một tàu Sparrow cũ, một bệ phóng và khoản vay $1.5M.', '');
+}
+function load() { try { const j = localStorage.getItem(SAVE_KEY); if (j) { const o = JSON.parse(j); if (o && o.v === 1 && o.pads) return o; } } catch (e) { } return null; }
+function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { } }
+function logAdd(text, kind) { S.log.unshift({ d: S.day, t: text, k: kind || '' }); if (S.log.length > 60) S.log.pop(); }
+let toastT = 0;
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 3200); }
+
+/* ================= Quy tắc ================= */
+const stage = () => S.rep < 8 ? 'Khởi nghiệp' : S.rep < 20 ? 'Ổn định' : S.rep < 40 ? 'Mở rộng' : S.rep < 70 ? 'Liên hành tinh' : 'Đế chế';
+const avgC = r => PARTS.reduce((s, p) => s + r.parts[p[0]], 0) / PARTS.length;
+const minC = r => Math.min.apply(null, PARTS.map(p => r.parts[p[0]]));
+const padCount = () => S.pads.length;
+const upkeep = () => 10 + 3 * (padCount() - 1) + 2 * (S.fac.shop + S.fac.wx + S.fac.fuel + S.fac.asm);
+const interest = () => Math.round(S.debt * 0.0025);
+const refurbDays = pad => Math.max(1, 4 - pad.lvl - (S.fac.asm >= 2 ? 1 : 0) - (S.fac.asm >= 3 ? 1 : 0));
+const recoverDays = orbit => Math.max(1, ORB[orbit].gap - (S.fac.asm >= 1 ? 1 : 0) - (S.fac.asm >= 3 ? 1 : 0));
+const fuelCost = r => Math.round(ROCKETS[r.type].fuel * (1 - 0.08 * S.fac.fuel));
+const repairMult = () => 1 - 0.15 * S.fac.shop;
+const moonOpen = day => (day % 7) < 3;
+const moonText = () => moonOpen(S.day) ? 'đang mở, còn ' + (3 - (S.day % 7)) + ' ngày' : 'mở sau ' + (7 - (S.day % 7)) + ' ngày';
+function quickNeed(r) { return PARTS.reduce((s, p) => s + Math.max(0, 65 - r.parts[p[0]]), 0); }
+function fullNeed(r) { return PARTS.reduce((s, p) => s + (100 - r.parts[p[0]]), 0); }
+const quickCost = r => Math.round(quickNeed(r) * 0.5 * ROCKETS[r.type].tier * repairMult());
+const fullCost = r => Math.round(fullNeed(r) * 0.9 * ROCKETS[r.type].tier * repairMult());
+const quickDays = () => S.fac.shop >= 2 ? 0 : 1;
+const fullDays = () => S.fac.shop >= 3 ? 1 : 2;
+const engCost = r => [250, 500, 900][r.eng] * ROCKETS[r.type].tier;
+function forecastShown(e, i) {
+  const acc = clamp([.55, .75, .88, .97][S.fac.wx] - 0.1 * i, .3, .99);
+  if (e.r1 < acc) return e.real;
+  const others = ['clear', 'wind', 'storm'].filter(w => w !== e.real);
+  return others[e.r2 < .5 ? 0 : 1];
+}
+
+function genContract(forceOrbit) {
+  let pool = ORB.filter(o => S.rep >= o.unlock);
+  let o;
+  if (forceOrbit !== undefined) o = ORB[forceOrbit];
+  else { const w = pool.map(x => x.key === 'LEO' ? 6 : x.key === 'GEO' ? 3 : 1); let t = Math.random() * w.reduce((a, b) => a + b, 0), i = 0; while (t > w[i]) { t -= w[i]; i++; } o = pool[Math.min(i, pool.length - 1)]; }
+  const orbit = ORB.indexOf(o);
+  const urgent = Math.random() < 0.18, fragile = Math.random() < 0.2;
+  const mass = Math.round(rnd(o.mass[0], o.mass[1]) * 10) / 10;
+  let reward = mass * o.perT * rnd(0.85, 1.15);
+  if (S && S.priceWar > 0) reward *= 0.85;
+  if (fragile) reward *= 1.25;
+  if (urgent) reward *= 1.7;
+  reward = Math.round(reward);
+  const span = urgent ? ri(3, 5) : ri(6, 14);
+  return { id: S ? S.nextId++ : 1, orbit, client: pick(o.clients), name: pick(o.missions), mass, reward, penalty: Math.round(reward * 0.25), deadline: (S ? S.day : 1) + span, urgent, fragile, accepted: false };
+}
+
+function failChance(r, c, weather) {
+  const R = ROCKETS[r.type], avg = avgC(r), items = [];
+  let f = R.base; items.push({ t: 'Cơ bản', v: R.base });
+  const eng = -0.02 * r.eng; if (r.eng) { f += eng; items.push({ t: 'Động cơ Mk' + (r.eng + 1), v: eng }); }
+  const wear = (100 - avg) / 100 * 0.30; f += wear; items.push({ t: 'Hao mòn', v: wear });
+  if (minC(r) < 35) { f += 0.08; items.push({ t: 'Bộ phận yếu', v: 0.08 }); }
+  if (c.fragile) { const fr = (100 - avg) / 100 * 0.15; f += fr; items.push({ t: 'Hàng dễ vỡ', v: fr }); }
+  const wxr = WX[weather].risk; if (wxr) { f += wxr; items.push({ t: WX[weather].label, v: wxr }); }
+  const od = c.orbit * 0.02; if (od) { f += od; items.push({ t: 'Quỹ đạo xa', v: od }); }
+  return { fail: clamp(f, 0.02, 0.92), items };
+}
+
+/* ===== Chọn trong kế hoạch phóng ===== */
+const accepted = () => S.contracts.filter(c => c.accepted);
+function fits(r, c) { const R = ROCKETS[r.type]; return R.payload >= c.mass && R.reach >= c.orbit; }
+function bestRocket(c) { return S.rockets.find(r => r.busy === 0 && fits(r, c)) || S.rockets.find(r => fits(r, c)) || S.rockets[0]; }
+function bestPad(r) { if (!r) return S.pads[0]; const R = ROCKETS[r.type]; return S.pads.find(p => p.busy === 0 && p.lvl >= R.padLvl) || S.pads.find(p => p.lvl >= R.padLvl) || S.pads[0]; }
+function ensureSel() {
+  const acc = accepted();
+  if (!acc.find(c => c.id === S.sel.c)) S.sel.c = acc[0] ? acc[0].id : 0;
+  const c = acc.find(x => x.id === S.sel.c);
+  if (!S.rockets.find(r => r.id === S.sel.r)) { const r = c ? bestRocket(c) : S.rockets[0]; S.sel.r = r ? r.id : 0; }
+  if (!S.pads.find(p => p.id === S.sel.p)) { const p = bestPad(S.rockets.find(r => r.id === S.sel.r)); S.sel.p = p ? p.id : 0; }
+}
+function evalPlan() {
+  ensureSel();
+  const c = S.contracts.find(x => x.id === S.sel.c && x.accepted), r = S.rockets.find(x => x.id === S.sel.r), p = S.pads.find(x => x.id === S.sel.p);
+  const out = { c, r, p, checks: [], valid: false };
+  if (!c || !r || !p) return out;
+  const R = ROCKETS[r.type], O = ORB[c.orbit], add = (ok, text) => out.checks.push({ ok, text });
+  add(r.busy === 0, r.busy ? r.name + ' đang hồi phục (' + r.busy + ' ngày)' : r.name + ' sẵn sàng');
+  add(R.payload >= c.mass, 'Tải trọng ' + c.mass.toFixed(1) + ' t / ' + R.payload + ' t');
+  add(R.reach >= c.orbit, R.name + (R.reach >= c.orbit ? ' tới được ' : ' không tới được ') + O.label);
+  add(p.lvl >= R.padLvl, 'Bệ ' + p.name + ' cấp ' + p.lvl + ' (cần cấp ' + R.padLvl + ')');
+  add(p.busy === 0, p.busy ? 'Bệ ' + p.name + ' đang chuẩn bị lại (' + p.busy + ' ngày)' : 'Bệ ' + p.name + ' sẵn sàng');
+  if (c.orbit === 2) add(moonOpen(S.day), 'Cửa sổ phóng Mặt Trăng ' + moonText());
+  add(!S.debris, S.debris ? 'Mảnh vỡ không gian: hoãn phóng hôm nay' : 'Không có mảnh vỡ trên quỹ đạo');
+  add(S.weather === 'clear' ? true : 'warn', 'Thời tiết hôm nay: ' + WX[S.weather].label + (S.weather === 'storm' ? ' (rủi ro rất cao)' : S.weather === 'wind' ? ' (rủi ro tăng)' : ''));
+  const fuel = fuelCost(r);
+  add(S.money >= fuel, 'Nhiên liệu ' + fmt(fuel) + (S.money >= fuel ? '' : ' (không đủ tiền)'));
+  if (c.fragile) add('warn', 'Hàng dễ vỡ: hao mòn ảnh hưởng nhiều hơn');
+  const f = failChance(r, c, S.weather);
+  out.fail = f.fail; out.items = f.items; out.fuel = fuel; out.ins = Math.round(R.price * 0.04);
+  out.valid = out.checks.every(x => x.ok !== false) && !L && !RES;
+  return out;
+}
+
+/* ================= Hành động ================= */
+function startLaunch() {
+  const pl = evalPlan(); if (!pl.valid) return;
+  const { c, r, p } = pl; const insured = !!S.ins;
+  const success = Math.random() > pl.fail;
+  const out = { success, insured, fuel: pl.fuel, insCost: pl.ins, fail: pl.fail, failAt: 0, cause: '', loss: false, padDmg: false };
+  if (!success) {
+    out.failAt = rnd(0.15, 0.8); out.loss = Math.random() < 0.55; out.padDmg = Math.random() < (out.failAt < 0.2 ? 0.7 : 0.25);
+    const ws = PARTS.map(x => (100 - r.parts[x[0]]) + 10); let t = Math.random() * ws.reduce((a, b) => a + b, 0), i = 0; while (t > ws[i]) { t -= ws[i]; i++; }
+    const causes = ['Động cơ trục trặc', 'Khoang hàng rò áp', 'Chắn nhiệt bong tróc', 'Lỗi điện tử dẫn đường'];
+    out.cause = (S.weather === 'storm' && Math.random() < 0.4) ? 'Sét đánh trúng tàu' : causes[Math.min(i, 3)];
+  }
+  L = { t0: performance.now(), c, r, p, out, p01: 0, puffs: [], boom: 0, boomP: [], endT: 0, padIndex: S.pads.indexOf(p) };
+  document.body.classList.add('launching');
+  $('result').hidden = true;
+}
+function finishLaunch() {
+  const { c, r, p, out } = L; const R = ROCKETS[r.type], O = ORB[c.orbit];
+  const lines = []; const row = (a, b) => lines.push([a, b]);
+  S.money -= out.fuel; row('Nhiên liệu', fmt(-out.fuel));
+  if (out.insured) { S.money -= out.insCost; row('Phí bảo hiểm', fmt(-out.insCost)); }
+  r.flights++; p.busy = refurbDays(p);
+  S.contracts = S.contracts.filter(x => x.id !== c.id);
+  let title, good;
+  if (out.success) {
+    good = true; title = 'Giao hàng thành công';
+    const early = c.deadline - S.day >= 3; const bonus = early ? Math.round(c.reward * 0.1) : 0;
+    S.money += c.reward + bonus; row('Tiền hợp đồng', '+' + fmt(c.reward)); if (bonus) row('Thưởng giao sớm', '+' + fmt(bonus));
+    const gain = 2 + c.orbit * 3 + (early ? 1 : 0); S.rep += gain; row('Uy tín', '+' + gain);
+    const before = avgC(r);
+    PARTS.forEach(x => { const w = Math.round(rnd(5, 12) * (1 + 0.3 * c.orbit) * (x[0] === 'engine' ? 1.2 : 1)); r.parts[x[0]] = Math.max(0, r.parts[x[0]] - w); });
+    row('Hao mòn của ' + r.name, '−' + Math.round(before - avgC(r)) + '% (còn ' + Math.round(avgC(r)) + '%)');
+    r.busy = recoverDays(c.orbit); S.ok++; if (c.orbit === 1) S.geo++; if (c.orbit === 2) S.moon++;
+    logAdd(r.name + ' giao ' + c.name + ' tới ' + O.label + ': ' + fmt(c.reward + bonus) + '.', 'good');
+  } else {
+    good = false; title = 'Mất tín hiệu: ' + out.cause;
+    S.money -= c.penalty; row('Phạt hợp đồng', fmt(-c.penalty));
+    const loss = Math.min(S.rep, 3 + c.orbit * 2); S.rep -= loss; row('Uy tín', '−' + loss);
+    if (out.loss) {
+      S.rockets = S.rockets.filter(x => x.id !== r.id); row('Mất tàu ' + r.name, 'Hoàn toàn');
+      if (out.insured) { const back = Math.round(R.price * 0.5); S.money += back; row('Bảo hiểm chi trả', '+' + fmt(back)); }
+    } else {
+      PARTS.forEach(x => { r.parts[x[0]] = Math.max(5, r.parts[x[0]] - ri(25, 45)); }); r.busy = recoverDays(c.orbit) + 1; row('Tàu ' + r.name, 'Hỏng nặng, thu hồi được');
+    }
+    if (out.padDmg) { p.busy += 3; row('Bệ ' + p.name + ' hư hại', '+3 ngày sửa'); }
+    S.fail++;
+    logAdd(r.name + ' thất bại (' + out.cause + ')' + (out.loss ? ', mất tàu.' : ', thu hồi được.'), 'bad');
+  }
+  S.sel.r = 0; S.sel.c = 0; S.sel.p = 0;
+  RES = { good, title, lines, sub: c.name + ' · ' + O.label };
+  L = null; document.body.classList.remove('launching');
+  checkOver(); save(); render();
+}
+function checkOver() {
+  if (S.over) return;
+  if (S.money < -600) S.over = 'Phá sản. Quỹ âm quá mức cho phép và chủ nợ tiếp quản cảng.';
+  else if (S.rockets.length === 0 && S.money < ROCKETS.sparrow.price) S.over = 'Hết tàu và không đủ tiền mua tàu mới.';
+  if (S.over) RES = { over: true, good: false, title: 'Kết thúc', lines: [['Lý do', S.over], ['Chuyến thành công', String(S.ok)], ['Số ngày hoạt động', String(S.day)]] };
+}
+function nextDay() {
+  if (L || RES) return;
+  S.day++;
+  const cost = upkeep(), int = interest(); S.money -= cost + int;
+  logAdd('Chi phí vận hành ' + fmt(-cost) + (int ? ', lãi vay ' + fmt(-int) : '') + '.', '');
+  S.pads.forEach(p => { if (p.busy > 0) p.busy--; });
+  S.rockets.forEach(r => { if (r.busy > 0) r.busy--; });
+  S.weather = S.wxQ.shift().real; S.wxQ.push(newWxEntry());
+  S.debris = false; if (S.priceWar > 0) S.priceWar--;
+  if (Math.random() < 0.12) {
+    const e = ri(0, 4);
+    if (e === 0) { S.debris = true; logAdd('Mảnh vỡ không gian cắt ngang quỹ đạo: hôm nay không phóng được.', 'warn'); toast('Mảnh vỡ không gian: hoãn phóng hôm nay'); }
+    else if (e === 1) { S.money -= 60; logAdd('Thanh tra an toàn đến kiểm tra: phạt ' + fmt(60) + '.', 'bad'); toast('Thanh tra an toàn: −$60k'); }
+    else if (e === 2) { S.money += 120; logAdd('Nhà tài trợ gửi khoản hỗ trợ ' + fmt(120) + '.', 'good'); toast('Tài trợ: +$120k'); }
+    else if (e === 3 && S.rockets.length) { const r = pick(S.rockets), pp = pick(PARTS); r.parts[pp[0]] = Math.max(0, r.parts[pp[0]] - 25); logAdd('Lô linh kiện lỗi: ' + pp[1].toLowerCase() + ' của ' + r.name + ' −25%.', 'bad'); toast('Lô linh kiện lỗi ảnh hưởng ' + r.name); }
+    else { S.priceWar = 5; logAdd('Đối thủ phá giá: hợp đồng mới trả thấp hơn 15% trong 5 ngày.', 'warn'); toast('Đối thủ phá giá thị trường'); }
+  }
+  S.contracts = S.contracts.filter(c => {
+    if (c.deadline >= S.day) return true;
+    if (c.accepted) { S.money -= c.penalty; S.rep = Math.max(0, S.rep - 3); logAdd('Quá hạn "' + c.name + '": phạt ' + fmt(c.penalty) + ', uy tín −3.', 'bad'); toast('Quá hạn hợp đồng: phạt ' + fmt(c.penalty)); }
+    return false;
+  });
+  const open = S.contracts.filter(c => !c.accepted).length;
+  if (open < 5 && Math.random() < 0.6) S.contracts.push(genContract());
+  if (open < 3) S.contracts.push(genContract());
+  checkOver(); save(); render();
+}
+function repair(r, kind) {
+  if (!r || r.busy > 0) return;
+  const cost = kind === 'quick' ? quickCost(r) : fullCost(r); if (S.money < cost) return;
+  S.money -= cost; r.repairs++;
+  PARTS.forEach(x => { r.parts[x[0]] = kind === 'quick' ? Math.max(r.parts[x[0]], 65) : 100; });
+  const d = kind === 'quick' ? quickDays() : fullDays(); r.busy = Math.max(r.busy, d);
+  logAdd((kind === 'quick' ? 'Sửa nhanh ' : 'Đại tu ') + r.name + ': ' + fmt(-cost) + (d ? ', ' + d + ' ngày.' : ', xong trong ngày.'), '');
+  save(); render();
+}
+function act(a, id) {
+  const num = Number(id);
+  if (a === 'dismiss') { if (RES && RES.over) return; RES = null; render(); return; }
+  if (a === 'restart') { newGame(); RES = null; L = null; document.body.classList.remove('launching'); save(); render(); return; }
+  if (L) return;
+  if (a === 'nextday') return nextDay();
+  if (a === 'launch') return startLaunch();
+  if (a === 'tab') { S.tab = id; save(); return render(); }
+  if (a === 'accept') { const c = S.contracts.find(x => x.id === num); if (c && accepted().length < MAX_ACTIVE) { c.accepted = true; S.sel.c = c.id; S.sel.r = 0; toast('Đã nhận: ' + c.name); } }
+  else if (a === 'drop') { const c = S.contracts.find(x => x.id === num); if (c) { S.money -= c.penalty; S.rep = Math.max(0, S.rep - 1); S.contracts = S.contracts.filter(x => x !== c); logAdd('Từ bỏ "' + c.name + '": phạt ' + fmt(c.penalty) + '.', 'bad'); } }
+  else if (a === 'quick' || a === 'full') repair(S.rockets.find(r => r.id === num), a);
+  else if (a === 'eng') { const r = S.rockets.find(x => x.id === num); if (r && r.eng < 3 && S.money >= engCost(r)) { S.money -= engCost(r); r.eng++; logAdd('Nâng động cơ ' + r.name + ' lên Mk' + (r.eng + 1) + '.', 'good'); } }
+  else if (a === 'padup') { const p = S.pads.find(x => x.id === num); if (p && p.lvl < 3 && S.money >= PAD_UP[p.lvl]) { S.money -= PAD_UP[p.lvl]; p.lvl++; logAdd('Nâng bệ ' + p.name + ' lên cấp ' + p.lvl + '.', 'good'); } }
+  else if (a === 'padnew') { if (padCount() < 3 && S.money >= PAD_NEW[padCount()]) { S.money -= PAD_NEW[padCount()]; S.pads.push({ id: S.nextId++, name: 'ABC'[padCount()], lvl: 1, busy: 0 }); logAdd('Xây bệ phóng mới.', 'good'); } }
+  else if (a === 'fac') { const f = FAC[id]; const lv = S.fac[id]; if (f && lv < 3 && S.money >= f.cost[lv]) { S.money -= f.cost[lv]; S.fac[id]++; logAdd('Nâng ' + f.name.toLowerCase() + ' lên cấp ' + S.fac[id] + '.', 'good'); } }
+  else if (a === 'buy') { const R = ROCKETS[id]; if (R && S.rep >= R.rep && S.money >= R.price) { S.money -= R.price; const r = newRocket(id); S.rockets.push(r); logAdd('Mua tàu ' + r.name + ' (' + R.name + ') giá ' + fmt(R.price) + '.', 'good'); } }
+  else if (a === 'repay') { const amt = id === 'all' ? S.debt : Math.min(250, S.debt); const pay = Math.min(amt, S.money, S.debt); if (pay > 0) { S.money -= pay; S.debt -= pay; logAdd('Trả nợ ' + fmt(pay) + '.', 'good'); } }
+  else if (a === 'borrow') { if (S.debt + 500 <= MAX_DEBT) { S.debt += 500; S.money += 500; logAdd('Vay thêm ' + fmt(500) + '.', 'warn'); } }
+  save(); render();
+}
+
+/* ================= Giao diện ================= */
+function render() {
+  const ae = document.activeElement && document.activeElement.id;
+  ensureSel();
+  const dis = (cond) => cond ? ' disabled' : '';
+  const net = upkeep() + interest();
+  $('top').innerHTML =
+    '<div class="brand"><span class="mark"></span><div><h1>Bệ Phóng</h1><p>Cảng vũ trụ ven biển · giai đoạn <b>' + stage() + '</b></p></div></div>' +
+    '<div class="stats">' +
+    stat('Ngày', String(S.day), '') +
+    stat('Quỹ tiền', '<span class="' + (S.money < 0 ? 'neg' : '') + '">' + fmt(S.money) + '</span>', '−' + fmt(net) + ' mỗi ngày') +
+    stat('Nợ vay', fmt(S.debt), S.debt ? 'lãi 0,25% mỗi ngày' : 'Không nợ') +
+    stat('Uy tín', String(S.rep), 'mở GEO ở 8, Mặt Trăng ở 35') +
+    '</div><button class="btn primary" data-act="nextday"' + dis(!!(L || RES)) + '>Qua ngày ▸</button>';
+
+  const fc = S.wxQ.map((e, i) => { const w = forecastShown(e, i); return '<span class="fc"><span class="dot ' + w + '"></span>+' + (i + 1) + ' ' + WX[w].label + '</span>'; }).join('');
+  $('sitebar').innerHTML =
+    '<div class="grp"><span class="label">Hôm nay</span><span class="dot ' + S.weather + '"></span><b>' + WX[S.weather].label + '</b></div>' +
+    '<div class="grp"><span class="label">Dự báo</span>' + fc + '</div>' +
+    '<div class="grp"><span class="label">Cửa sổ Mặt Trăng</span><span class="mono" style="font-size:12px">' + moonText() + '</span></div>' +
+    (S.priceWar > 0 ? '<span class="pill hot">Đối thủ phá giá · ' + S.priceWar + ' ngày</span>' : '') +
+    (S.debris ? '<span class="pill hot">Mảnh vỡ quỹ đạo</span>' : '');
+
+  renderPlanner(); renderLeft(); renderRight(); renderResult();
+  if (ae) { const el = $(ae); if (el && el !== document.activeElement) el.focus(); }
+}
+function stat(k, v, s) { return '<div class="stat"><div class="k">' + k + '</div><div class="v">' + v + '</div>' + (s ? '<div class="s">' + s + '</div>' : '') + '</div>'; }
+
+function renderPlanner() {
+  const pl = evalPlan(), acc = accepted();
+  let h = '<div class="head"><h2 class="label">Kế hoạch phóng</h2></div>';
+  if (!acc.length) { $('planner').innerHTML = h + '<p class="empty">Chưa có hợp đồng đã nhận. Chọn một hợp đồng trong bảng hợp đồng rồi bấm "Nhận hợp đồng".</p>'; return; }
+  if (!S.rockets.length) { $('planner').innerHTML = h + '<p class="empty">Không còn tàu. Mua tàu mới ở tab Mở rộng.</p>'; return; }
+  const optC = acc.map(c => '<option value="' + c.id + '"' + (c.id === S.sel.c ? ' selected' : '') + '>' + ORB[c.orbit].label + ' · ' + c.mass.toFixed(1) + ' t · ' + c.name + ' (còn ' + (c.deadline - S.day) + ' ngày)</option>').join('');
+  const optR = S.rockets.map(r => '<option value="' + r.id + '"' + (r.id === S.sel.r ? ' selected' : '') + '>' + r.name + ' (' + ROCKETS[r.type].name + ') · ' + Math.round(avgC(r)) + '%' + (r.busy ? ' · bận ' + r.busy + ' ngày' : '') + '</option>').join('');
+  const optP = S.pads.map(p => '<option value="' + p.id + '"' + (p.id === S.sel.p ? ' selected' : '') + '>Bệ ' + p.name + ' · cấp ' + p.lvl + (p.busy ? ' · bận ' + p.busy + ' ngày' : '') + '</option>').join('');
+  h += '<div class="sel-row">' +
+    '<label class="field"><span>Hợp đồng</span><select id="selC">' + optC + '</select></label>' +
+    '<label class="field"><span>Tàu</span><select id="selR">' + optR + '</select></label>' +
+    '<label class="field"><span>Bệ phóng</span><select id="selP">' + optP + '</select></label></div>';
+  if (pl.c && pl.r && pl.p) {
+    const ok = Math.round((1 - pl.fail) * 100), col = ok >= 80 ? 'g' : ok >= 60 ? 'w' : 'b';
+    const items = pl.items.map(i => '<span class="chip ' + (i.v > 0 ? 'up' : 'dn') + '">' + i.t + ' ' + (i.v > 0 ? '+' : '−') + (Math.abs(i.v) * 100).toFixed(1) + '%</span>').join('');
+    const early = pl.c.deadline - S.day >= 3;
+    h += '<div class="plan-body"><ul class="checks">' + pl.checks.map(x => '<li class="' + (x.ok === true ? 'ok' : x.ok === false ? 'no' : 'warn') + '"><span class="i">' + (x.ok === true ? '✓' : x.ok === false ? '✗' : '!') + '</span><span>' + x.text + '</span></li>').join('') + '</ul>' +
+      '<div class="odds"><div class="label">Xác suất thành công</div><div class="big mono">' + ok + '%<small>rủi ro ' + Math.round(pl.fail * 100) + '%</small></div>' +
+      '<div class="meter"><i class="' + col + '" style="width:' + ok + '%"></i></div><div class="chips">' + items + '</div></div></div>' +
+      '<label class="ins"><input type="checkbox" id="ins"' + (S.ins ? ' checked' : '') + '><span>Mua bảo hiểm tàu (' + fmt(pl.ins) + '). Nếu mất tàu, hoàn 50% giá tàu (' + fmt(Math.round(ROCKETS[pl.r.type].price * 0.5)) + ').</span></label>' +
+      '<div class="go-row"><div class="cost mono"><span>Nhiên liệu −' + fmt(pl.fuel) + (S.ins ? ', bảo hiểm −' + fmt(pl.ins) : '') + '</span><span>Thưởng +' + fmt(pl.c.reward) + (early ? ' (+10% nếu giao sớm)' : '') + ' · phạt nếu hỏng ' + fmt(pl.c.penalty) + '</span></div>' +
+      '<button class="btn ignite" data-act="launch"' + (pl.valid ? '' : ' disabled') + '>Phóng</button></div>';
+  }
+  $('planner').innerHTML = h;
+}
+
+function contractCard(c) {
+  const O = ORB[c.orbit], left = c.deadline - S.day;
+  const btn = c.accepted
+    ? '<button class="btn small ghost" data-act="drop" data-id="' + c.id + '">Từ bỏ (phạt ' + fmt(c.penalty) + ')</button>'
+    : '<button class="btn small primary" data-act="accept" data-id="' + c.id + '"' + (accepted().length >= MAX_ACTIVE ? ' disabled' : '') + '>Nhận hợp đồng</button>';
+  return '<article class="contract' + (c.accepted ? ' acc' : '') + '"><div class="c-top"><span class="pill ' + O.key + '">' + O.label + '</span>' +
+    (c.urgent ? '<span class="pill hot">Gấp</span>' : '') + (c.fragile ? '<span class="pill frag">Dễ vỡ</span>' : '') +
+    '<span class="c-left mono' + (left <= 2 ? ' late' : '') + '">còn ' + left + ' ngày</span></div>' +
+    '<h3>' + c.name + '</h3><p class="client">' + c.client + '</p>' +
+    '<div class="c-meta mono"><span>' + c.mass.toFixed(1) + ' t</span><span class="rew">' + fmt(c.reward) + '</span><span class="pen">phạt ' + fmt(c.penalty) + '</span></div>' + btn + '</article>';
+}
+function goalLi(done, text) { return '<li class="' + (done ? 'done' : '') + '"><span class="i">' + (done ? '✓' : '○') + '</span><span>' + text + '</span></li>'; }
+function renderLeft() {
+  const acc = accepted(), open = S.contracts.filter(c => !c.accepted);
+  $('left').innerHTML =
+    '<section class="panel"><div class="head"><h2 class="label">Đã nhận (' + acc.length + '/' + MAX_ACTIVE + ')</h2></div>' +
+    (acc.length ? '<div class="clist">' + acc.map(contractCard).join('') + '</div>' : '<p class="empty">Chưa nhận hợp đồng nào.</p>') +
+    '<div class="head sub"><h2 class="label">Bảng hợp đồng (' + open.length + ')</h2></div>' +
+    (open.length ? '<div class="clist">' + open.map(contractCard).join('') + '</div>' : '<p class="empty">Chưa có hợp đồng mới. Chờ qua ngày.</p>') + '</section>' +
+    '<section class="panel"><div class="head"><h2 class="label">Mục tiêu</h2></div><ul class="goals">' +
+    goalLi(S.debt === 0, 'Trả hết nợ vay') + goalLi(S.ok >= 10, '10 chuyến thành công (' + S.ok + '/10)') + goalLi(S.pads.length >= 2, 'Mở bệ phóng thứ hai') +
+    goalLi(S.geo >= 1, 'Giao hàng tới quỹ đạo địa tĩnh') + goalLi(S.pads.some(p => p.lvl >= 3), 'Nâng một bệ lên cấp 3') + goalLi(S.moon >= 1, 'Giao hàng tới Mặt Trăng') + '</ul></section>';
+}
+
+function lvDots(n) { return '<span class="lv">' + [0, 1, 2].map(i => '<i class="' + (i < n ? 'on' : '') + '"></i>').join('') + '</span>'; }
+function renderRight() {
+  const tabs = [['fleet', 'Đội tàu'], ['grow', 'Mở rộng'], ['log', 'Nhật ký']];
+  let h = '<div class="tabs" role="tablist">' + tabs.map(t => '<button role="tab" aria-selected="' + (S.tab === t[0]) + '" data-act="tab" data-id="' + t[0] + '">' + t[1] + '</button>').join('') + '</div><section class="panel">';
+  if (S.tab === 'fleet') {
+    h += '<div class="stack">' + (S.rockets.length ? S.rockets.map(r => {
+      const R = ROCKETS[r.type], qn = quickNeed(r), fn = fullNeed(r), qc = quickCost(r), fc = fullCost(r);
+      const st = r.busy ? '<span class="pill st-wait">Hồi phục ' + r.busy + ' ngày</span>' : '<span class="pill st-ok">Sẵn sàng</span>';
+      return '<div class="card"><div class="row"><h3>' + r.name + ' · ' + R.name + '</h3>' + st + '</div>' +
+        '<div class="desc mono">' + R.payload + ' t · tới ' + ORB[R.reach].label + ' · bệ cấp ' + R.padLvl + '+ · ' + r.flights + ' chuyến · động cơ Mk' + (r.eng + 1) + '</div>' +
+        '<div class="parts">' + PARTS.map(p => { const v = Math.round(r.parts[p[0]]); return '<div class="part"><span>' + p[1] + '</span><div class="bar"><i class="' + (v >= 70 ? 'g' : v >= 40 ? 'w' : 'b') + '" style="width:' + v + '%"></i></div><span class="n">' + v + '%</span></div>'; }).join('') + '</div>' +
+        '<div class="btns"><button class="btn small" data-act="quick" data-id="' + r.id + '"' + (r.busy || !qn || S.money < qc ? ' disabled' : '') + '>Sửa nhanh ' + fmt(qc) + ' · ' + (quickDays() ? quickDays() + ' ngày' : 'trong ngày') + '</button>' +
+        '<button class="btn small" data-act="full" data-id="' + r.id + '"' + (r.busy || !fn || S.money < fc ? ' disabled' : '') + '>Đại tu ' + fmt(fc) + ' · ' + fullDays() + ' ngày</button>' +
+        (r.eng < 3 ? '<button class="btn small" data-act="eng" data-id="' + r.id + '"' + (S.money < engCost(r) ? ' disabled' : '') + '>Động cơ Mk' + (r.eng + 2) + ' ' + fmt(engCost(r)) + '</button>' : '') + '</div>' +
+        '<div class="desc">Sửa nhanh đưa mỗi bộ phận lên tối thiểu 65%. Đại tu đưa về 100%.</div></div>';
+    }).join('') : '<p class="empty">Không còn tàu nào.</p>') + '</div>';
+  } else if (S.tab === 'grow') {
+    h += '<div class="stack">' +
+      '<div class="card"><div class="row"><h3>Tài chính</h3><span class="mono">' + fmt(S.debt) + ' nợ</span></div><div class="btns">' +
+      '<button class="btn small" data-act="repay" data-id="250"' + (!S.debt || S.money < 1 ? ' disabled' : '') + '>Trả $250k</button>' +
+      '<button class="btn small" data-act="repay" data-id="all"' + (!S.debt || S.money < 1 ? ' disabled' : '') + '>Trả hết</button>' +
+      '<button class="btn small ghost" data-act="borrow"' + (S.debt + 500 > MAX_DEBT ? ' disabled' : '') + '>Vay thêm $500k</button></div>' +
+      '<div class="desc">Lãi 0,25% mỗi ngày. Tối đa nợ ' + fmt(MAX_DEBT) + '. Quỹ tiền dưới −$600k là phá sản.</div></div>' +
+      '<div class="card"><div class="row"><h3>Bệ phóng</h3><span class="mono">' + padCount() + '/3</span></div>' +
+      S.pads.map(p => '<div class="row"><span>Bệ ' + p.name + ' · cấp ' + p.lvl + ' · chuẩn bị lại ' + refurbDays(p) + ' ngày' + (p.busy ? ' (bận ' + p.busy + ')' : '') + '</span>' +
+        (p.lvl < 3 ? '<button class="btn small" data-act="padup" data-id="' + p.id + '"' + (S.money < PAD_UP[p.lvl] ? ' disabled' : '') + '>Lên cấp ' + (p.lvl + 1) + ' ' + fmt(PAD_UP[p.lvl]) + '</button>' : '<span class="pill st-ok">Tối đa</span>') + '</div>').join('') +
+      (padCount() < 3 ? '<button class="btn small" data-act="padnew"' + (S.money < PAD_NEW[padCount()] ? ' disabled' : '') + '>Xây bệ mới ' + fmt(PAD_NEW[padCount()]) + '</button>' : '') +
+      '<div class="desc">Cấp 2 cho Kestrel, cấp 3 cho Condor. Cấp cao chuẩn bị lại nhanh hơn.</div></div>' +
+      Object.keys(FAC).map(k => { const f = FAC[k], lv = S.fac[k]; return '<div class="card"><div class="row"><h3>' + f.name + '</h3>' + lvDots(lv) + '</div><div class="desc">' + (lv ? 'Hiện tại: ' + f.fx[lv - 1] + '. ' : '') + (lv < 3 ? 'Cấp tiếp: ' + f.fx[lv] + '.' : 'Đã tối đa.') + '</div>' +
+        (lv < 3 ? '<div class="btns"><button class="btn small" data-act="fac" data-id="' + k + '"' + (S.money < f.cost[lv] ? ' disabled' : '') + '>Nâng cấp ' + fmt(f.cost[lv]) + '</button></div>' : '') + '</div>'; }).join('') +
+      '<div class="card"><div class="row"><h3>Mua tàu</h3></div>' + Object.keys(ROCKETS).map(k => { const R = ROCKETS[k], lock = S.rep < R.rep;
+        return '<div class="row"><span><b>' + R.name + '</b> <span class="desc mono">' + R.payload + ' t · ' + ORB[R.reach].label + ' · bệ ' + R.padLvl + '</span></span><button class="btn small" data-act="buy" data-id="' + k + '"' + (lock || S.money < R.price ? ' disabled' : '') + '>' + (lock ? 'Cần uy tín ' + R.rep : 'Mua ' + fmt(R.price)) + '</button></div>'; }).join('') + '</div></div>';
+  } else {
+    h += '<ul class="log">' + S.log.map(l => '<li><span class="d">Ngày ' + l.d + '</span><span class="' + l.k + '">' + l.t + '</span></li>').join('') + '</ul>';
+  }
+  $('right').innerHTML = h + '</section><button class="btn ghost small" data-act="restart" style="justify-self:start">Chơi lại từ đầu</button>';
+}
+function renderResult() {
+  const el = $('result');
+  if (!RES) { el.hidden = true; return; }
+  el.hidden = false;
+  el.innerHTML = '<div class="res-card ' + (RES.good ? '' : 'bad') + '"><div class="label">' + (RES.over ? 'Trò chơi kết thúc' : RES.good ? 'Kết quả chuyến bay' : 'Sự cố chuyến bay') + '</div><h2>' + RES.title + '</h2>' +
+    (RES.sub ? '<p class="desc" style="color:var(--mute)">' + RES.sub + '</p>' : '') +
+    '<ul>' + RES.lines.map(l => '<li><span>' + l[0] + '</span><span>' + l[1] + '</span></li>').join('') + '</ul>' +
+    (RES.over ? '<button class="btn primary" data-act="restart">Chơi lại</button>' : '<button class="btn primary" data-act="dismiss">Tiếp tục</button>') + '</div>';
+}
+
+/* ================= Sự kiện ================= */
+document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (!b || b.disabled) return; act(b.dataset.act, b.dataset.id); });
+document.addEventListener('change', e => {
+  if (L) return; const t = e.target;
+  if (t.id === 'selC') { S.sel.c = +t.value; const c = S.contracts.find(x => x.id === S.sel.c); const r = c && bestRocket(c); if (r) S.sel.r = r.id; S.sel.p = 0; }
+  else if (t.id === 'selR') { S.sel.r = +t.value; S.sel.p = 0; }
+  else if (t.id === 'selP') S.sel.p = +t.value;
+  else if (t.id === 'ins') S.ins = t.checked;
+  else return;
+  save(); render();
+});
+
+/* ================= Canvas ================= */
+const cv = $('cv'), ctx = cv.getContext('2d');
+const W = 720, H = 400, GY = 330, BASE = GY - 6;
+const stars = Array.from({ length: 90 }, () => ({ x: Math.random() * W, y: Math.random() * H * 0.8, r: Math.random() * 1.2 + 0.3, ph: Math.random() * 6 }));
+const clouds = Array.from({ length: 7 }, (_, i) => ({ x: i * 120 + Math.random() * 60, y: 40 + Math.random() * 150, s: 0.7 + Math.random() * 0.9, v: 4 + Math.random() * 6 }));
+const SKY = { clear: [[14, 36, 62], [74, 124, 158]], wind: [[18, 34, 52], [84, 108, 124]], storm: [[14, 18, 26], [50, 60, 72]] };
+const SPACE = [2, 4, 10];
+const padX = (i, n) => 360 + (i - (n - 1) / 2) * 105;
+
+function drawRocket(x, y, type, sc, flame, ang) {
+  const R = ROCKETS[type], h = R.h * sc, w = R.w * sc;
+  ctx.save(); ctx.translate(x, y); if (ang) ctx.rotate(ang);
+  if (flame > 0) {
+    const fl = (28 + Math.random() * 16) * flame * sc * (R.w / 12);
+    const g = ctx.createLinearGradient(0, 0, 0, fl); g.addColorStop(0, '#fff3c4'); g.addColorStop(.4, '#ffae4a'); g.addColorStop(1, 'rgba(255,90,40,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-w * 0.42, 0); ctx.lineTo(w * 0.42, 0); ctx.lineTo(0, fl); ctx.closePath(); ctx.fill();
+  }
+  if (type === 'condor') { ctx.fillStyle = '#c4cfdb'; ctx.fillRect(-w / 2 - 5 * sc, -h * 0.55, 5 * sc, h * 0.55); ctx.fillRect(w / 2, -h * 0.55, 5 * sc, h * 0.55); }
+  ctx.fillStyle = R.body; ctx.fillRect(-w / 2, -h * 0.84, w, h * 0.84);
+  ctx.beginPath(); ctx.moveTo(-w / 2, -h * 0.84); ctx.quadraticCurveTo(0, -h * 1.12, w / 2, -h * 0.84); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = R.band; ctx.fillRect(-w / 2, -h * 0.5, w, h * 0.09);
+  ctx.fillStyle = '#233140'; ctx.beginPath(); ctx.arc(0, -h * 0.68, Math.max(1.5, w * 0.14), 0, 7); ctx.fill();
+  ctx.fillStyle = R.band; ctx.beginPath(); ctx.moveTo(-w / 2, 0); ctx.lineTo(-w / 2 - 7 * sc, 0); ctx.lineTo(-w / 2, -h * 0.25); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(w / 2, 0); ctx.lineTo(w / 2 + 7 * sc, 0); ctx.lineTo(w / 2, -h * 0.25); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+function drawPad(x, pad, selected, now) {
+  ctx.fillStyle = '#2a3846'; ctx.fillRect(x - 28, GY - 6, 56, 6);
+  if (pad.busy > 0) { ctx.save(); ctx.beginPath(); ctx.rect(x - 28, GY - 6, 56, 6); ctx.clip(); ctx.fillStyle = '#c99a2e'; for (let i = -2; i < 12; i++) { ctx.beginPath(); ctx.moveTo(x - 28 + i * 10, GY); ctx.lineTo(x - 28 + i * 10 + 6, GY); ctx.lineTo(x - 28 + i * 10 + 12, GY - 6); ctx.lineTo(x - 28 + i * 10 + 6, GY - 6); ctx.fill(); } ctx.restore(); }
+  const th = 66 + pad.lvl * 22, tx = x - 38;
+  ctx.strokeStyle = '#5b6d80'; ctx.lineWidth = 1.2; ctx.strokeRect(tx - 3, GY - th, 6, th);
+  ctx.beginPath(); for (let y = GY; y > GY - th + 8; y -= 10) { ctx.moveTo(tx - 3, y); ctx.lineTo(tx + 3, y - 10); ctx.moveTo(tx + 3, y); ctx.lineTo(tx - 3, y - 10); } ctx.stroke();
+  ctx.strokeStyle = '#7e90a4'; ctx.beginPath(); ctx.moveTo(tx + 3, GY - th + 12); ctx.lineTo(x - 8, GY - th + 12); ctx.stroke();
+  ctx.fillStyle = (Math.floor(now / 600) % 2 && !reduceMotion) ? '#ff5a4a' : '#7a2c26'; ctx.fillRect(tx - 1.5, GY - th - 4, 3, 4);
+  ctx.fillStyle = '#8394a7'; ctx.font = '500 11px JetBrains Mono, monospace'; ctx.textAlign = 'center';
+  ctx.fillText('Bệ ' + pad.name + ' · cấp ' + pad.lvl + (pad.busy ? ' · ' + pad.busy + 'n' : ''), x, GY + 18);
+  if (selected) {
+    ctx.strokeStyle = '#4fd1c5'; ctx.lineWidth = 1.5; const bx = x - 52, by = GY - 112, bw = 104, bh = 120, k = 10;
+    ctx.beginPath(); [[bx, by, 1, 1], [bx + bw, by, -1, 1], [bx, by + bh, 1, -1], [bx + bw, by + bh, -1, -1]].forEach(c => { ctx.moveTo(c[0], c[1] + c[3] * k); ctx.lineTo(c[0], c[1]); ctx.lineTo(c[0] + c[2] * k, c[1]); }); ctx.stroke();
+  }
+}
+function drawBuildings(now) {
+  ctx.fillStyle = '#25313f'; ctx.fillRect(24, GY - 34, 58, 34); ctx.fillStyle = '#334559'; ctx.fillRect(24, GY - 34, 58, 5);
+  ctx.fillStyle = '#4fd1c5'; ctx.fillRect(32, GY - 22, 8, 6); ctx.fillRect(46, GY - 22, 8, 6); ctx.fillRect(60, GY - 22, 8, 6);
+  ctx.strokeStyle = '#7e90a4'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(70, GY - 34); ctx.lineTo(70, GY - 56); ctx.stroke();
+  const asm = S.fac.asm;
+  if (asm) { const w = 70 + asm * 14, h = 38 + asm * 10; ctx.fillStyle = '#2b394a'; ctx.beginPath(); ctx.moveTo(96, GY); ctx.lineTo(96, GY - h + 12); ctx.quadraticCurveTo(96 + w / 2, GY - h - 8, 96 + w, GY - h + 12); ctx.lineTo(96 + w, GY); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#18222d'; ctx.fillRect(96 + w / 2 - 14, GY - h * 0.62, 28, h * 0.62); ctx.fillStyle = '#f2b04c'; ctx.fillRect(96, GY - 4, w, 2); }
+  const sx = 560 + S.fac.fuel * 30 + 10;
+  for (let i = 0; i < S.fac.fuel; i++) { const cx = 548 + i * 30; ctx.fillStyle = '#aab6c3'; ctx.beginPath(); ctx.arc(cx, GY - 14, 13, 0, 7); ctx.fill(); ctx.fillStyle = '#7f8d9c'; ctx.fillRect(cx - 13, GY - 16, 26, 3); ctx.fillStyle = '#2a3846'; ctx.fillRect(cx - 9, GY - 2, 3, 2); }
+  if (S.fac.shop) { const w = 40 + S.fac.shop * 8, x = Math.max(sx, 600); ctx.fillStyle = '#2d3b4b'; ctx.fillRect(x, GY - 30, w, 30); ctx.fillStyle = '#d5744a'; ctx.beginPath(); ctx.moveTo(x - 3, GY - 30); ctx.lineTo(x + w / 2, GY - 44); ctx.lineTo(x + w + 3, GY - 30); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#f2b04c'; ctx.fillRect(x + 6, GY - 20, 8, 8); ctx.fillRect(x + w - 14, GY - 20, 8, 8); }
+  if (S.fac.wx) { const mh = 62 + S.fac.wx * 10; ctx.strokeStyle = '#8394a7'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(700, GY); ctx.lineTo(700, GY - mh); ctx.stroke(); ctx.fillStyle = '#c4cfdb'; ctx.save(); ctx.translate(700, GY - mh); ctx.rotate(reduceMotion ? 0.4 : now / 900); ctx.fillRect(-9, -1.5, 18, 3); ctx.restore(); ctx.fillStyle = '#4fd1c5'; ctx.beginPath(); ctx.arc(700, GY - mh, 2.5, 0, 7); ctx.fill(); }
+}
+function spawnPuffs(x) { for (let i = 0; i < 2; i++) L.puffs.push({ x: x + rnd(-14, 14), y: GY - 8, vx: rnd(-1.6, 1.6), vy: rnd(-0.6, -0.1), r: rnd(6, 11), life: 1 }); }
+
+function draw(now) {
+  ctx.setTransform(2, 0, 0, 2, 0, 0);
+  const wx = S.weather;
+  let p = 0, rise = 0, camY = 0, rx = 0, ang = 0, sc = 1;
+  if (L) { p = L.p01; rise = 1100 * Math.pow(p, 1.8); camY = Math.max(0, rise - (BASE - 170)); rx = 70 * p * p; ang = 0.7 * p * p; sc = 1 - 0.5 * smooth(0.4, 1, p); }
+  const a = L ? smooth(0.05, 0.65, p) : 0;
+  const top = mix(SKY[wx][0], SPACE, a), bot = mix(SKY[wx][1], SPACE, Math.min(1, a * 1.15));
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, rgb(top)); g.addColorStop(1, rgb(bot)); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  stars.forEach(s => { const al = clamp(0.12 + a * 0.9, 0, 1) * (reduceMotion ? 1 : 0.7 + 0.3 * Math.sin(now / 700 + s.ph)); ctx.fillStyle = 'rgba(230,238,255,' + al.toFixed(3) + ')'; ctx.fillRect(s.x, s.y, s.r, s.r); });
+  ctx.save(); ctx.translate(0, camY * 0.5); ctx.globalAlpha = (1 - a) * (wx === 'storm' ? 0.9 : 1);
+  clouds.forEach(c => {
+    const drift = reduceMotion ? 0 : now * 0.001 * c.v * (wx === 'wind' ? 3 : 1); const x = ((c.x + drift) % (W + 240)) - 120;
+    ctx.fillStyle = wx === 'storm' ? 'rgba(26,32,42,.85)' : wx === 'wind' ? 'rgba(170,190,205,.22)' : 'rgba(220,235,245,.16)';
+    const k = c.s * (wx === 'storm' ? 1.5 : 1);
+    [[0, 0, 46, 13], [-26, 5, 32, 10], [28, 4, 36, 11]].forEach(e => { ctx.beginPath(); ctx.ellipse(x + e[0] * k, c.y + e[1] * k, e[2] * k, e[3] * k, 0, 0, 7); ctx.fill(); });
+  });
+  ctx.restore(); ctx.globalAlpha = 1;
+
+  ctx.save(); ctx.translate(0, camY);
+  ctx.fillStyle = '#0f2f44'; ctx.fillRect(0, 304, W, GY - 304); ctx.fillStyle = 'rgba(150,200,220,.25)'; ctx.fillRect(0, 304, W, 1);
+  ctx.strokeStyle = 'rgba(150,200,220,.12)'; ctx.lineWidth = 1; for (let i = 0; i < 6; i++) { const y = 310 + i * 3.6; ctx.beginPath(); ctx.moveTo(((i * 97) % 240) + 220, y); ctx.lineTo(((i * 97) % 240) + 280, y); ctx.stroke(); }
+  const lg = ctx.createLinearGradient(0, GY, 0, H); lg.addColorStop(0, '#1d2a35'); lg.addColorStop(1, '#0e151c'); ctx.fillStyle = lg; ctx.fillRect(0, GY, W, 240);
+  ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.fillRect(0, GY, W, 1);
+  drawBuildings(now);
+  const n = S.pads.length, plan = !L ? evalPlan() : { r: null, p: null };
+  S.pads.forEach((pad, i) => {
+    const x = padX(i, n); drawPad(x, pad, !L && plan.p && plan.p.id === pad.id, now);
+    if (!L && plan.r && plan.p && plan.p.id === pad.id) drawRocket(x, BASE, plan.r.type, 1, 0, 0);
+  });
+  if (L) {
+    const x0 = padX(L.padIndex, n);
+    if (p < 0.4 && !L.boom && L.stage !== 'count') spawnPuffs(x0);
+    L.puffs.forEach(q => { q.x += q.vx; q.y += q.vy; q.r += 0.4; q.life -= 0.012; });
+    L.puffs = L.puffs.filter(q => q.life > 0);
+    L.puffs.forEach(q => { ctx.fillStyle = 'rgba(210,220,230,' + (q.life * 0.35).toFixed(3) + ')'; ctx.beginPath(); ctx.arc(q.x, q.y, q.r, 0, 7); ctx.fill(); });
+    if (!L.boom) { drawRocket(x0 + rx, BASE - rise, L.r.type, sc, L.stage === 'count' ? (L.ignite ? 0.5 : 0) : 1, ang); }
+    else {
+      const bx = x0 + 70 * L.pF * L.pF, by = BASE - 1100 * Math.pow(L.pF, 1.8), t = (now - L.boom) / 1000;
+      L.boomP.forEach(q => { const px = bx + q.vx * t * 60, py = by + q.vy * t * 60 + 90 * t * t; ctx.globalAlpha = clamp(1 - t / 1.8, 0, 1); ctx.fillStyle = q.c; ctx.beginPath(); ctx.arc(px, py, q.r * (1 + t), 0, 7); ctx.fill(); });
+      ctx.globalAlpha = 1;
+      if (t < 0.25) { ctx.fillStyle = 'rgba(255,240,200,' + (0.9 - t * 3.4).toFixed(2) + ')'; ctx.beginPath(); ctx.arc(bx, by, 50 + t * 200, 0, 7); ctx.fill(); }
+    }
+  }
+  ctx.restore();
+
+  if (wx === 'storm' && a < 0.5) {
+    ctx.strokeStyle = 'rgba(170,200,230,.28)'; ctx.lineWidth = 1; ctx.beginPath();
+    const off = reduceMotion ? 0 : (now * 0.5) % 40; for (let i = 0; i < 60; i++) { const x = (i * 53) % W, y = ((i * 37 + off * 6) % H); ctx.moveTo(x, y); ctx.lineTo(x - 4, y + 12); } ctx.stroke();
+    if (!reduceMotion && (now / 1000) % 7 < 0.12) { ctx.fillStyle = 'rgba(220,235,255,.22)'; ctx.fillRect(0, 0, W, H); }
+  }
+  if (L) drawHud(now, p);
+}
+function phaseOf(p) { const ph = [[0, 'Cất cánh'], [0.12, 'Max-Q'], [0.3, 'Tách tầng 1'], [0.5, 'Thả mũ chắn'], [0.72, 'Đốt đưa lên quỹ đạo'], [0.95, 'Tách tải trọng']]; let s = ph[0][1]; ph.forEach(x => { if (p >= x[0]) s = x[1]; }); return s; }
+function drawHud(now, p) {
+  const o = ORB[L.c.orbit]; ctx.textAlign = 'left'; ctx.font = '500 13px JetBrains Mono, monospace';
+  const sec = Math.round(p * (540 + L.c.orbit * 900)), alt = o.alt * Math.pow(p, 2.2), vel = o.vel * smooth(0, 1, Math.pow(p, 0.8));
+  const mm = String(Math.floor(sec / 60)).padStart(2, '0'), ss = String(sec % 60).padStart(2, '0');
+  ctx.fillStyle = 'rgba(5,8,13,.55)'; ctx.fillRect(10, 10, 232, 82);
+  ctx.fillStyle = '#dce5ef';
+  ctx.fillText('T+ ' + mm + ':' + ss, 18, 30); ctx.fillText('ĐỘ CAO ' + Math.round(alt).toLocaleString('vi-VN') + ' km', 18, 48); ctx.fillText('VẬN TỐC ' + vel.toFixed(1) + ' km/s', 18, 66);
+  ctx.fillStyle = L.boom ? '#ef6b5b' : '#4fd1c5'; ctx.fillText(L.boom ? 'MẤT TÍN HIỆU' : phaseOf(p).toUpperCase(), 18, 84);
+  if (L.stage === 'count') {
+    const e = (now - L.t0) / 1000, n = Math.ceil(3 - e / 0.8); ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(220,229,239,.92)'; ctx.font = '700 76px Chakra Petch, sans-serif';
+    ctx.fillText(n > 0 ? String(n) : 'KHỞI ĐỘNG', W / 2, 160);
+  } else if (L.endT) { ctx.textAlign = 'center'; ctx.fillStyle = '#6fd08c'; ctx.font = '700 28px Chakra Petch, sans-serif'; ctx.fillText('VÀO QUỸ ĐẠO ' + o.label, W / 2, 150); }
+  else if (L.boom) { ctx.textAlign = 'center'; ctx.fillStyle = '#ef6b5b'; ctx.font = '700 28px Chakra Petch, sans-serif'; ctx.fillText(L.out.cause.toUpperCase(), W / 2, 150); }
+  ctx.textAlign = 'left';
+}
+const COUNT = 2.4, FLIGHT = 9;
+function stepLaunch(now) {
+  const e = (now - L.t0) / 1000;
+  if (e < COUNT) { L.stage = 'count'; L.p01 = 0; L.ignite = e > 1.7; return; }
+  L.stage = 'fly'; const p = (e - COUNT) / FLIGHT;
+  if (!L.out.success && !L.boom && p >= L.out.failAt) {
+    L.boom = now; L.pF = L.out.failAt;
+    for (let i = 0; i < 70; i++) { const an = Math.random() * 6.28, sp = rnd(0.2, 1.6); L.boomP.push({ vx: Math.cos(an) * sp, vy: Math.sin(an) * sp - 0.4, r: rnd(1.5, 4.5), c: pick(['#ffb347', '#ff7a45', '#ffe08a', '#9aa7b5', '#ef6b5b']) }); }
+  }
+  if (L.boom) { L.p01 = L.pF; if (now - L.boom > 2400) finishLaunch(); return; }
+  L.p01 = Math.min(1, p);
+  if (p >= 1) { if (!L.endT) L.endT = now; else if (now - L.endT > 1600) finishLaunch(); }
+}
+function frame(now) {
+  if (L) stepLaunch(now);
+  draw(now);
+  requestAnimationFrame(frame);
+}
+
+/* ================= Khởi động ================= */
+S = load(); if (!S) newGame(); else { S.sel = S.sel || { c: 0, r: 0, p: 0 }; if (S.over) { RES = { over: true, good: false, title: 'Kết thúc', lines: [['Lý do', S.over], ['Chuyến thành công', String(S.ok)], ['Số ngày hoạt động', String(S.day)]] }; } }
+render(); save();
+requestAnimationFrame(frame);
+})();
+</script>
+
+</body></html>
